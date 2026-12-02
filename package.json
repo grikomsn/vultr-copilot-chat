@@ -1,0 +1,177 @@
+{
+  "name": "vultr-copilot-chat",
+  "displayName": "Vultr Inference for GitHub Copilot Chat",
+  "description": "Use Vultr Serverless Inference models in GitHub Copilot Chat with your API key. Independent extension, not affiliated with Vultr.",
+  "version": "0.1.0",
+  "publisher": "grikomsn",
+  "icon": "assets/icon.png",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/grikomsn/vultr-copilot-chat.git"
+  },
+  "bugs": {
+    "url": "https://github.com/grikomsn/vultr-copilot-chat/issues"
+  },
+  "homepage": "https://github.com/grikomsn/vultr-copilot-chat#readme",
+  "engines": {
+    "vscode": "^1.125.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Machine Learning"
+  ],
+  "keywords": [
+    "vultr",
+    "vultr-inference",
+    "openai-compatible",
+    "copilot",
+    "copilot-chat",
+    "api-key",
+    "language-model",
+    "reasoning"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguageModelChatProvider:vultr"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "vultrCopilot.manage",
+        "title": "Vultr Inference: Manage Connection"
+      },
+      {
+        "command": "vultrCopilot.refreshModels",
+        "title": "Vultr Inference: Refresh Models"
+      },
+      {
+        "command": "vultrCopilot.showUsage",
+        "title": "Vultr Inference: Show Local Usage"
+      },
+      {
+        "command": "vultrCopilot.testConnection",
+        "title": "Vultr Inference: Test Inference"
+      },
+      {
+        "command": "vultrCopilot.openApiKeys",
+        "title": "Vultr Inference: Open API Keys"
+      },
+      {
+        "command": "vultrCopilot.openUsage",
+        "title": "Vultr Inference: Open Dashboard Usage"
+      },
+      {
+        "command": "vultrCopilot.diagnostics",
+        "title": "Vultr Inference: Show Diagnostics"
+      }
+    ],
+    "configuration": {
+      "title": "Vultr Inference for Copilot Chat",
+      "properties": {
+        "vultrCopilot.reasoningEffort": {
+          "type": "string",
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "default": "high",
+          "enumDescriptions": [
+            "Disable reasoning only on models with a verified off control.",
+            "Request minimal reasoning when supported.",
+            "Request low reasoning effort.",
+            "Request medium reasoning effort.",
+            "Request high reasoning effort.",
+            "Request extra-high reasoning effort.",
+            "Request maximum reasoning effort.",
+            "Request the deepest reasoning tier the Vultr service lists."
+          ],
+          "description": "Default reasoning effort for supported models. The model picker overrides this setting, and each model only accepts efforts from its own live supported list."
+        },
+        "vultrCopilot.maxOutputTokens": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Maximum output tokens requested from Vultr Inference. Use 0 to reserve up to 32,768 response tokens. Positive values are capped by the model output capability and context window."
+        },
+        "vultrCopilot.requestTimeoutSeconds": {
+          "type": "number",
+          "default": 600,
+          "minimum": 10,
+          "description": "Maximum duration of a Vultr Inference request in seconds. The service may spend about two minutes queueing a request beyond the concurrent limit."
+        },
+        "vultrCopilot.streamIdleTimeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 10,
+          "description": "Maximum time without receiving streamed Vultr Inference response data before aborting a request."
+        },
+        "vultrCopilot.catalogCacheMinutes": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "description": "How long the Vultr Inference model catalog is reused before refreshing."
+        },
+        "vultrCopilot.debugLogging": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log request, stream, usage, and model-discovery metadata to the Vultr Inference output channel. Prompts and API keys are never logged."
+        },
+        "vultrCopilot.showUsageStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show locally tracked Vultr Inference token usage and estimated spend. The Vultr console is authoritative."
+        }
+      }
+    },
+    "languageModelChatProviders": [
+      {
+        "vendor": "vultr",
+        "displayName": "Vultr Inference",
+        "configuration": {
+          "type": "object",
+          "required": [
+            "apiKey"
+          ],
+          "properties": {
+            "apiKey": {
+              "type": "string",
+              "title": "Vultr Inference API Key",
+              "description": "API key for this Vultr Inference provider entry. VS Code stores configured secrets securely.",
+              "secret": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\"",
+    "compile": "npm run clean && tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test \"out/**/*.test.js\" \"scripts/*.test.mjs\"",
+    "check": "npm test",
+    "changeset": "changeset",
+    "version": "changeset version && npm install --package-lock-only --ignore-scripts",
+    "release": "npm run check && vsce publish --skip-duplicate",
+    "refresh-models": "node scripts/refresh-models.mjs",
+    "prepackage": "npm run check",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.0.3",
+    "@types/node": "24.19.2",
+    "@types/vscode": "^1.125.0",
+    "@vscode/vsce": "4.1.0",
+    "typescript": "^6.0.3"
+  }
+}
