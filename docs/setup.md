@@ -23,6 +23,7 @@ The public `/v1/models` catalog ignores API keys, so the extension confirms each
 | --- | --- |
 | Vultr Inference: Manage Connection | Open native provider configuration |
 | Vultr Inference: Refresh Models | Refresh the active entry's catalog |
+| Vultr Inference: Set Inline Suggestions Model | Pick the model used for opt-in ghost text |
 | Vultr Inference: Test Inference | Verify a short real response |
 | Vultr Inference: Show Local Usage | Show subscription usage and device-local spend |
 | Vultr Inference: Open Dashboard Usage | Open authoritative usage and billing |
@@ -33,6 +34,12 @@ The public `/v1/models` catalog ignores API keys, so the extension confirms each
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
+| `vultrCopilot.inlineSuggestions` | `false` | Opt-in ghost-text inline completions |
+| `vultrCopilot.inlineSuggestionsModel` | `deepseek-v4.1-flash-1017:free` | Model for inline completions (measured fastest default) |
+| `vultrCopilot.inlineSuggestionsChatInput` | `false` | Also offer completions inside the Copilot Chat prompt box |
+| `vultrCopilot.inlineSuggestionsDebounceMs` | `300` | Typing debounce before a completion request |
+| `vultrCopilot.inlineSuggestionsTimeoutMs` | `3000` | Per-request inline timeout |
+| `vultrCopilot.inlineSuggestionsMaxTokens` | `128` | Tokens per inline completion |
 | `vultrCopilot.reasoningEffort` | `high` | Default supported effort; the picker overrides it |
 | `vultrCopilot.maxOutputTokens` | `0` | Output request budget; `0` reserves up to 32,768 tokens |
 | `vultrCopilot.requestTimeoutSeconds` | `600` | Total inference timeout; the service may queue for about two minutes |
@@ -45,6 +52,6 @@ The public `/v1/models` catalog ignores API keys, so the extension confirms each
 
 Run **Vultr Inference: Refresh Models** after account changes. Check the [console usage page](https://console.vultr.com/inference/) for balance and monthly totals.
 
-A `401` means an invalid or revoked key. A `402` means the model requires a funded account. A `429` means a per-model rate limit; the service sets `Retry-After` and the extension retries a pre-stream `429` before giving up. A `503` means the model's engine is unavailable; it is retried briefly. A `400` with `context_length_exceeded` is surfaced with a `/compact` hint. A successful empty catalog stays empty.
+A `402` means the model requires a funded account; add credit in the console. A `401` means an invalid or revoked key. A `429` means a per-model rate limit; the service sets `Retry-After` and the extension retries a pre-stream `429` before giving up. A `503` means the model's engine is unavailable; it is retried briefly. A `400` with `context_length_exceeded` is surfaced with a `/compact` hint. A tool request against a route with no `tools` fails fast with a clear message. A successful empty catalog stays empty.
 
 After sideloading an update, reload every open VS Code window so native model metadata refreshes.

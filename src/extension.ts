@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { registerInlineCompletions } from "./autocomplete";
 import { registerCommands } from "./commands/commands";
 import { VultrProvider } from "./provider";
 import { extensionUserAgent } from "./transport/protocol";
@@ -44,6 +45,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.lm.registerLanguageModelChatProvider("vultr", provider),
     ...registerCommands(provider, output, usageStatus),
+    registerInlineCompletions(context, {
+      resolveApiKey: () => provider.getFeatureApiKey(),
+      resolveReasoningEfforts: (modelId) => provider.reasoningEffortsFor(modelId),
+      output,
+      version: context.extension.packageJSON.version as string,
+      vscodeVersion: vscode.version,
+    }),
   );
 
   output.appendLine(

@@ -3,6 +3,12 @@ import type { VultrProvider } from "../provider";
 import { messageOf } from "../kit/errors";
 import { API_BASE } from "../transport/protocol";
 import { formatUsageRows } from "../usage/domain";
+import {
+  CONFIG_SECTION,
+  inlineModelId,
+  INLINE_SUGGESTIONS_MODEL_SETTING,
+} from "../autocomplete/config";
+import { inlineModelChoices } from "../autocomplete/models";
 
 const CONSOLE = "https://console.vultr.com/inference";
 
@@ -18,6 +24,9 @@ export function registerCommands(
   return [
     command("manage", async () => {
       await vscode.commands.executeCommand("workbench.action.chat.manageLanguageModels");
+    }),
+    command("setInlineSuggestionsModel", async () => {
+      await setInlineSuggestionsModel();
     }),
     command("refreshModels", async () => {
       const models = await provider.refreshModels();
@@ -49,4 +58,37 @@ export function registerCommands(
       output.show(true);
     }),
   ];
+}
+
+interface InlineModelPickItem extends vscode.QuickPickItem {
+  readonly action?: string | "custom";
+}
+
+async function setInlineSuggestionsModel(): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration(CONFIG_SECTION);
+  const current = inlineModelId(configuration.get<string>(INLINE_SUGGESTIONS_MODEL_SETTING));
+  const picked = await vscode.window.showQuickPick<InlineModelPickItem>([
+    ...inlineModelChoices(current).map((choice) => ({
+      label: choice.label,
+      description: choice.description,
+      detail: choice.detail,
+      action: choice.id,
+    })),
+    { label: "", kind: vscode.QuickPickItemKind.Separator },
+    { label: "$(pencil) Use a custom model id…", detail: "Enter any Vultr Inference model id that completes cleanly at its lightest reasoning effort.", action: "custom" as const },
+  ], { title: "Vultr Inference — Set Inline Suggestions Model", placeHolder: `Current: ${current}` });
+  if (!picked?.action) return;
+  if (picked.action === "custom") {
+    const value = await vscode.window.showInputBox({
+      title: "Custom inline suggestions model id",
+      value: current,
+      prompt: "Any Vultr Inference model id; the vetted list is a starting point, not a restriction.",
+    });
+    if (value === undefined || !value.trim()) return;
+    await configuration.update(INLINE_SUGGESTIONS_MODEL_SETTING, value.trim(), vscode.ConfigurationTarget.Global);
+    void vscode.window.showInformationMessage(`Vultr Inference inline suggestions model set to ${value.trim()}.`);
+    return;
+  }
+  await configuration.update(INLINE_SUGGESTIONS_MODEL_SETTING, picked.action, vscode.ConfigurationTarget.Global);
+  void vscode.window.showInformationMessage(`Vultr Inference inline suggestions model set to ${picked.action}. Applies on the next keystroke.`);
 }

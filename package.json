@@ -48,6 +48,10 @@
         "title": "Vultr Inference: Refresh Models"
       },
       {
+        "command": "vultrCopilot.setInlineSuggestionsModel",
+        "title": "Vultr Inference: Set Inline Suggestions Model"
+      },
+      {
         "command": "vultrCopilot.showUsage",
         "title": "Vultr Inference: Show Local Usage"
       },
@@ -71,6 +75,56 @@
     "configuration": {
       "title": "Vultr Inference for Copilot Chat",
       "properties": {
+        "vultrCopilot.inlineSuggestions": {
+          "type": "boolean",
+          "default": false,
+          "description": "Experimental. Provide ghost-text inline completions while typing, powered by the Vultr Inference service with fill-in-the-middle prompting. Credentials, prompts, and document context are never logged."
+        },
+        "vultrCopilot.inlineSuggestionsModel": {
+          "type": "string",
+          "default": "deepseek-v4.1-flash-1017:free",
+          "description": "Model id used for inline completions. The free DeepSeek flash route is the measured fastest low-latency default; the Set Inline Suggestions Model command lists vetted candidates. An empty value falls back to the default."
+        },
+        "vultrCopilot.inlineSuggestionsChatInput": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also offer inline completions inside the Copilot Chat prompt box."
+        },
+        "vultrCopilot.inlineSuggestionsDebounceMs": {
+          "type": "number",
+          "default": 300,
+          "minimum": 50,
+          "maximum": 2000,
+          "description": "Debounce window in milliseconds between typing and an inline completion request."
+        },
+        "vultrCopilot.inlineSuggestionsTimeoutMs": {
+          "type": "number",
+          "default": 3000,
+          "minimum": 500,
+          "maximum": 15000,
+          "description": "Per-request timeout in milliseconds for inline completions."
+        },
+        "vultrCopilot.inlineSuggestionsMaxTokens": {
+          "type": "number",
+          "default": 128,
+          "minimum": 16,
+          "maximum": 1024,
+          "description": "Maximum tokens generated per inline completion."
+        },
+        "vultrCopilot.inlineSuggestionsPrefixLines": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Lines of document context sent before the cursor."
+        },
+        "vultrCopilot.inlineSuggestionsSuffixChars": {
+          "type": "number",
+          "default": 300,
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Characters of document context sent after the cursor."
+        },
         "vultrCopilot.reasoningEffort": {
           "type": "string",
           "enum": [
@@ -163,6 +217,7 @@
     "version": "changeset version && npm install --package-lock-only --ignore-scripts",
     "release": "npm run check && vsce publish --skip-duplicate",
     "refresh-models": "node scripts/refresh-models.mjs",
+    "probe-models": "node scripts/probe-models.mjs",
     "prepackage": "npm run check",
     "package": "vsce package",
     "vscode:prepublish": "npm run compile"
@@ -173,5 +228,9 @@
     "@types/vscode": "^1.125.0",
     "@vscode/vsce": "4.1.0",
     "typescript": "^6.0.3"
+  },
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
   }
 }

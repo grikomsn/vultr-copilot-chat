@@ -1,5 +1,7 @@
 import { modelCostFromApi, type ModelCost } from "./pricing";
 import { sortReasoningEfforts, type ReasoningEffort } from "./options";
+import type { ModelsDevModelMetadata } from "./metadata";
+import { applyVerifiedEfforts } from "./efforts";
 
 export const DEFAULT_MAX_INPUT_TOKENS = 262_144;
 export const DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
@@ -31,20 +33,20 @@ const FALLBACK_REASONING_EFFORTS: Readonly<Record<string, {
   readonly efforts: readonly ReasoningEffort[];
   readonly defaultEffort: ReasoningEffort;
 }>> = {
-  "deepseek-v4.1-flash-1017": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "deepseek-v4.1-flash-1017:free": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "glm-5.3": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "glm-5.3-flash": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "kimi-k3.1-pro": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "mimo-v2.6-flash": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "mimo-v2.6-pro": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "minimax-m3.1-flash": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "nemotron-3-nano-omni": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
-  "nemotron-3.5-content-safety": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
-  "qwen3.8-27b": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "qwen3.8-flash-next": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "qwen3.8-flash-next:free": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "raon-1-mini": { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  "deepseek-v4.1-flash-1017": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "deepseek-v4.1-flash-1017:free": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "glm-5.3": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "glm-5.3-flash": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "kimi-k3.1-pro": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "mimo-v2.6-flash": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "mimo-v2.6-pro": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "minimax-m3.1-flash": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "nemotron-3-nano-omni": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  "nemotron-3.5-content-safety": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  "qwen3.8-27b": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "qwen3.8-flash-next": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "qwen3.8-flash-next:free": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
+  "raon-1-mini": { efforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
 };
 
 /** Display names exactly as the live catalog reports them (verified 2026-12-03). */
@@ -149,18 +151,24 @@ export function resolveMaxOutputTokens(configured: number, advertised: number): 
 }
 
 /** Parse a successful discovery separately from the fallback used on fetch failures. */
-export function modelCatalogFromApi(payload: unknown): VultrModelMetadata[] {
+export function modelCatalogFromApi(
+  payload: unknown,
+  enrichment: Readonly<Record<string, ModelsDevModelMetadata>> = {},
+): VultrModelMetadata[] {
   const body = record(payload);
   if (!Array.isArray(body?.data)) throw new Error("Vultr Inference returned an invalid model catalog");
-  return orderModelMetadata(body.data);
+  return orderModelMetadata(body.data, enrichment);
 }
 
-export function orderModelMetadata(models: readonly unknown[]): VultrModelMetadata[] {
+export function orderModelMetadata(
+  models: readonly unknown[],
+  enrichment: Readonly<Record<string, ModelsDevModelMetadata>> = {},
+): VultrModelMetadata[] {
   const discovered = new Map<string, VultrModelMetadata>();
   for (const raw of models) {
     const candidate = record(raw);
     if (!candidate) continue;
-    const metadata = modelMetadataFromApi(candidate);
+    const metadata = modelMetadataFromApi(candidate, enrichment);
     if (metadata && !discovered.has(metadata.id)) discovered.set(metadata.id, metadata);
   }
   return orderModels([...discovered.keys()]).flatMap((id) => {
@@ -182,10 +190,15 @@ export function formatModelName(id: string): string {
   return titleCase(canonical);
 }
 
-function modelMetadataFromApi(raw: Record<string, unknown>): VultrModelMetadata | undefined {
+function modelMetadataFromApi(
+  raw: Record<string, unknown>,
+  enrichment: Readonly<Record<string, ModelsDevModelMetadata>> = {},
+): VultrModelMetadata | undefined {
   if (typeof raw.id !== "string" || !isVultrChatModel(raw.id)) return undefined;
   const id = canonicalModelId(raw.id);
   const fallback = FALLBACK_METADATA_BY_ID.get(id);
+  // models.dev only fills fields the live catalog omits; live values stay authoritative.
+  const metadata = enrichment[id];
   const architecture = record(raw.architecture);
   const modalities = stringArray(architecture?.input_modalities) ?? stringArray(raw.input_modalities);
   const reasoning = record(raw.reasoning);
@@ -194,9 +207,13 @@ function modelMetadataFromApi(raw: Record<string, unknown>): VultrModelMetadata 
   const rawName = typeof raw.name === "string" ? raw.name.trim() : "";
   // The live supported_efforts list is authoritative for what the model accepts.
   const liveEfforts = stringArray(reasoning?.supported_efforts);
-  const reasoningEfforts = liveEfforts !== undefined
+  const liveList = liveEfforts !== undefined
     ? sortReasoningEfforts(liveEfforts.filter(isReasoningEffort))
     : reasoning === undefined ? fallback?.reasoningEfforts : undefined;
+  // The live list is authoritative, minus two probe-verified catalog errors
+  // (see models/efforts.ts): `none` is accepted everywhere, and raon-1-mini
+  // does not accept `minimal`.
+  const reasoningEfforts = applyVerifiedEfforts(id, liveList);
   const defaultReasoningEffort = reasoningEfforts?.length
     ? fallback?.defaultReasoningEffort && reasoningEfforts.includes(fallback.defaultReasoningEffort)
       ? fallback.defaultReasoningEffort
@@ -204,22 +221,23 @@ function modelMetadataFromApi(raw: Record<string, unknown>): VultrModelMetadata 
     : undefined;
   const description = typeof raw.description === "string" && raw.description.trim()
     ? raw.description.trim()
-    : undefined;
-  const releaseDate = unixDate(raw.created);
+    : metadata?.description;
+  const releaseDate = unixDate(raw.created) ?? metadata?.releaseDate;
   return {
     id,
     name: rawName || fallback?.name || formatModelName(id),
     version: typeof raw.version === "string" && raw.version ? raw.version : "unknown",
     contextLength:
-      positiveInteger(raw.context_length) ?? fallback?.contextLength ?? DEFAULT_MAX_INPUT_TOKENS,
+      positiveInteger(raw.context_length) ?? fallback?.contextLength ?? positiveInteger(metadata?.contextLength)
+      ?? DEFAULT_MAX_INPUT_TOKENS,
     maxOutputTokens: positiveInteger(topProvider?.max_completion_tokens) ?? positiveInteger(raw.max_completion_tokens)
-      ?? fallback?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+      ?? fallback?.maxOutputTokens ?? positiveInteger(metadata?.maxOutputTokens) ?? DEFAULT_MAX_OUTPUT_TOKENS,
     imageInput:
       (modalities?.some((value) => value.toLowerCase() === "image")
-        ?? fallback?.imageInput ?? false),
+        ?? fallback?.imageInput ?? metadata?.imageInput ?? false),
     toolCalling:
       (supportedParameters === undefined ? undefined : supportedParameters.includes("tools"))
-      ?? fallback?.toolCalling ?? true,
+      ?? fallback?.toolCalling ?? metadata?.toolCalling ?? true,
     ...(reasoningEfforts?.length ? { reasoningEfforts } : {}),
     ...(reasoningEfforts?.length && defaultReasoningEffort ? { defaultReasoningEffort } : {}),
     ...(description ? { description } : {}),

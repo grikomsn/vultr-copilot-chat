@@ -150,7 +150,8 @@ test("never sends an unsupported effort and honors the picker selection", async 
     { data: [{ id: "nemotron-3.5-content-safety", reasoning: { supported_efforts: ["minimal", "low", "high"] } }] },
   );
   const model = await nativeModel(provider);
-  assert.deepEqual(model.effortSpec?.efforts, ["minimal", "low", "high"]);
+  // Probe-verified `none` is merged into the live list; nothing outside it is.
+  assert.deepEqual(model.effortSpec?.efforts, ["none", "minimal", "low", "high"]);
   await provider.provideLanguageModelChatResponse(model, [userMessage], {
     ...options,
     modelConfiguration: { reasoningEffort: "ultra" },

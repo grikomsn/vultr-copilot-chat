@@ -121,11 +121,20 @@ function metadataRow(model) {
   return `  model(${JSON.stringify(model.id)}, ${numericLiteral(model.contextLength)}, ${numericLiteral(model.maxOutputTokens)}${flags}),`;
 }
 
-/** Serializes one FALLBACK_REASONING_EFFORTS entry, or undefined when the model has no effort list. */
-function effortsEntry(model) {
-  if (!model.reasoningEfforts?.length) return undefined;
-  const defaultEffort = model.defaultReasoningEffort ?? model.reasoningEfforts.at(-1);
-  return `  ${JSON.stringify(model.id)}: { efforts: [${model.reasoningEfforts.map((effort) => JSON.stringify(effort)).join(", ")}], defaultEffort: ${JSON.stringify(defaultEffort)} },`;
+/**
+ * Serializes one FALLBACK_REASONING_EFFORTS entry, or undefined when the model
+ * has no effort list. The live list is passed through the probe-verified
+ * corrections (models/efforts.ts) so the bundled fallback keeps `none` and drops
+ * the `minimal` raon-1-mini rejects; applying them here keeps resync from
+ * silently undoing a verified correction.
+ */
+function effortsEntry(model, verifiedEfforts) {
+  const efforts = verifiedEfforts(model.id, model.reasoningEfforts);
+  if (!efforts?.length) return undefined;
+  const defaultEffort = model.defaultReasoningEffort && efforts.includes(model.defaultReasoningEffort)
+    ? model.defaultReasoningEffort
+    : efforts.at(-1);
+  return `  ${JSON.stringify(model.id)}: { efforts: [${efforts.map((effort) => JSON.stringify(effort)).join(", ")}], defaultEffort: ${JSON.stringify(defaultEffort)} },`;
 }
 
 /** Serializes one OFFICIAL_MODEL_COSTS row, or undefined when the model is unpriced. */
@@ -145,10 +154,10 @@ function editRegion(source, startMarker, endMarker, next) {
 }
 
 /** Rewrites bundled fallback regions from live metadata; only listed bundled IDs change. */
-export function applyCatalog(sourceCatalog, bundledIds, live) {
+export function applyCatalog(sourceCatalog, bundledIds, live, verifiedEfforts = (id, efforts) => efforts) {
   const listed = new Set(bundledIds);
   const models = live.filter((model) => listed.has(model.id));
-  const efforts = models.map(effortsEntry).filter((entry) => entry !== undefined).join("\n");
+  const efforts = models.map((model) => effortsEntry(model, verifiedEfforts)).filter((entry) => entry !== undefined).join("\n");
   const metadata = models.map(metadataRow).join("\n");
   const costs = models.map(costEntry).filter((entry) => entry !== undefined).join("\n");
   return editRegion(
@@ -176,7 +185,8 @@ function writeChangeset(date) {
 export function applyToSourceTree(live, date) {
   const catalogPath = path.join(root, "src/models/catalog.ts");
   const { FALLBACK_MODELS } = requireBundled("out/models/catalog.js");
-  const nextCatalog = applyCatalog(readFileSync(catalogPath, "utf8"), FALLBACK_MODELS, live);
+  const { applyVerifiedEfforts } = requireBundled("out/models/efforts.js");
+  const nextCatalog = applyCatalog(readFileSync(catalogPath, "utf8"), FALLBACK_MODELS, live, applyVerifiedEfforts);
   writeFileSync(catalogPath, nextCatalog);
   writeChangeset(date);
   return { catalog: nextCatalog };

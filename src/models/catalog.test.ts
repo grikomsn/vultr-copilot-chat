@@ -13,10 +13,14 @@ test("bundled fallback preserves contexts, prices and reasoning controls", () =>
   const deepseek = FALLBACK_MODEL_METADATA.find((model) => model.id === "deepseek-v4.1-flash-1017")!;
   assert.equal(deepseek.contextLength, 1_048_576);
   assert.equal(deepseek.imageInput, true);
-  assert.deepEqual(deepseek.reasoningEfforts, ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+  assert.deepEqual(deepseek.reasoningEfforts, ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
   assert.equal(deepseek.defaultReasoningEffort, "high");
   const safety = FALLBACK_MODEL_METADATA.find((model) => model.id === "nemotron-3.5-content-safety")!;
-  assert.deepEqual(safety.reasoningEfforts, ["minimal", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(safety.reasoningEfforts, ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+  assert.equal(safety.toolCalling, false);
+  // Efficient + catalog correction: raon-1-mini drops the rejected minimal.
+  const raon = FALLBACK_MODEL_METADATA.find((model) => model.id === "raon-1-mini")!;
+  assert.deepEqual(raon.reasoningEfforts, ["none", "low", "medium", "high", "xhigh", "max"]);
 });
 
 test("formats readable names and prefers the official catalog names", () => {

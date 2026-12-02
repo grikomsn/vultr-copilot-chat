@@ -12,20 +12,53 @@ A successful empty catalog stays empty. An invalid key lists no models. Transien
 
 ## Reasoning efforts
 
-Vultr exposes a per-model `reasoning.supported_efforts` list. The extension uses that list verbatim, reordered to the canonical picker order (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`) and never widened by guesses. The model picker shows a **Reasoning Effort** selection restricted to the list, with the workspace default (`vultrCopilot.reasoningEffort`) used when the model accepts it, else the model's own default.
+Vultr exposes a per-model `reasoning.supported_efforts` list. The extension uses
+that list as authoritative but applies **two probe-verified corrections**,
+measured on **2026-12-03** by sending every effort to every chat route
+(`npm run probe-models`):
 
-Observed on **2026-12-03** against the live API:
+1. `none` is accepted by **every** route and stops reasoning on DeepSeek, Kimi,
+   MiMo, Qwen, Nemotron, and Raon, yet the catalog omits it everywhere. The
+   extension adds `none` so a reasoning-off control (and fast inline
+   completions) is possible.
+2. `raon-1-mini` advertises `minimal`, but the API rejects it with HTTP 400; the
+   extension removes it.
 
-- Every chat model accepts `reasoning_effort` values from its own list; an unsupported value returns HTTP 400 `Invalid reasoning effort`.
-- `none` is accepted by every chat route and disables reasoning on DeepSeek, Kimi, MiMo, Qwen, Raon, and the Nemotron routes. GLM 5.3, GLM 5.3 Flash, and MiniMax M3.1 Flash accept `none` but still emit reasoning, so the live list omits it for those models.
-- `ultra` is the deepest tier. Nemotron 3 Nano Omni, Nemotron 3.5 Content Safety, and Raon-1 mini reject `ultra`, so it is not in their lists.
-- Reasoning streams under `delta.reasoning`; non-stream replies put it in `message.reasoning`. `usage.completion_tokens_details.reasoning_tokens` counts it.
+Nothing else is widened, and a newly added route is left exactly as its live
+list says until it is probed. Corrections live in `src/models/efforts.ts` and
+survive `npm run refresh-models`. The model picker shows a **Reasoning Effort**
+selection restricted to the corrected list, defaulting to the workspace value
+(`vultrCopilot.reasoningEffort`) when accepted, else the model's own default.
 
-Per-model effort lists come from the live catalog and are authoritative. The bundled fallback reproduces them for offline use.
+Observed behavior at `reasoning_effort` extremes:
+
+- `none` disables reasoning on DeepSeek, Kimi, MiMo, Qwen, Nemotron, and Raon.
+  GLM 5.3 and GLM 5.3 Flash accept `none`/`minimal` but still emit reasoning.
+- `ultra` is the deepest tier; Nemotron 3 Nano Omni, Nemotron 3.5 Content
+  Safety, and Raon-1 mini reject it with HTTP 400, so it is absent from their
+  lists.
+- Reasoning streams under `delta.reasoning`; non-stream replies put it in
+  `message.reasoning`. `usage.completion_tokens_details.reasoning_tokens` counts
+  it.
 
 ## Function tools
 
-Structured function calls use the OpenAI `tools` shape. The live catalog marks support with `tools` in `supported_parameters`; the extension enables `capabilities.toolCalling` only for those routes. Nemotron 3.5 Content Safety advertises no `tools`, so tool requests against it are not offered. `tool_choice: "required"` is validated after streaming and fails loudly if the model answers with text instead of a call.
+Structured function calls use the OpenAI `tools` shape. The live catalog marks support with `tools` in `supported_parameters`; the extension enables `capabilities.toolCalling` only for those routes. Nemotron 3.5 Content Safety advertises no `tools`, so a tool request against it fails fast with a clear message instead of a raw upstream HTTP 400 (`This model does not support tool calling`). `tool_choice: "required"` is validated after streaming and fails loudly if the model answers with text instead of a call.
+
+## Copilot SDK sessions
+
+The **Copilot** session runtime uses a separate model-discovery path from
+ordinary **Local** chat. Its BYOK bridge discovers effort options specifically
+from `configurationSchema.properties.reasoningEffort`. Keep that property
+separate from Context Window and other controls, with the model's supported
+values and a default from that list.
+
+The SDK picker further restricts efforts to `none`, `minimal`, `low`, `medium`,
+`high`, `xhigh`, `max`, and `ultra`. Each model exposes only the intersection
+with its own corrected list, and selections translate to `reasoning_effort` on
+the request. Vultr's `ultra` tier is within that set, so it reaches the API on
+routes that accept it. Models without reasoning controls retain no effort picker
+or request parameter.
 
 ## Pricing and usage
 
@@ -41,6 +74,23 @@ The [Vultr console](https://console.vultr.com/inference/) is the authoritative b
 ## Retries and failure handling
 
 Retries are pre-stream only: HTTP `429`, `502`, `503`, and `504`, plus connection errors, retried a bounded number of times with `Retry-After` honored up to five seconds. A stream that has already started is never retried. A `400` with a context overflow is surfaced with a `/compact` hint. A failed stream that emitted reasoning closes it before the error reaches the UI.
+
+## Inline completions
+
+`vultrCopilot.inlineSuggestions` is opt-in and off by default. When enabled,
+each keystroke debounces and sends a bounded fill-in-the-middle request (fixed
+prefix lines and a bounded suffix) to `/v1/chat/completions` on the configured
+model, with `reasoning_effort: "none"` so the answer is immediate. The free
+DeepSeek flash route is the measured fastest default (~0.44s for a short
+completion with zero reasoning tokens). At `minimal` that same model spends the
+entire token budget thinking and returns empty ghost text, which is why
+reasoning-off is required rather than merely preferred.
+
+Hidden reasoning deltas are discarded so they can never leak into ghost text,
+and upstream error bodies are never surfaced or logged. The default model and
+other candidates are listed by **Vultr Inference: Set Inline Suggestions
+Model**, which writes `vultrCopilot.inlineSuggestionsModel`; any model id is
+accepted through that command's custom entry.
 
 ## References
 

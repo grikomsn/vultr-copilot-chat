@@ -19,8 +19,11 @@ The extension contacts:
 - `https://api.vultrinference.com/v1/models?format=openrouter&output_modalities=text` for public model discovery (no API key is sent)
 - `https://api.vultrinference.com/v1/usage` for key validation and monthly chat totals
 - `https://api.vultrinference.com/v1/chat/completions` for inference
+- `https://models.dev/api.json` for best-effort capability metadata only
+  (context/output limits and image input); no key, prompt, or response is sent
 
-The live catalog remains authoritative. Prompt and tool content is sent only to the model API for inference. The extension never sends API keys, prompts, or responses anywhere else.
+The live catalog remains authoritative; models.dev only fills fields the live
+catalog omits (`src/models/metadata.ts`). Prompt and tool content is sent only to the model API for inference. The extension never sends API keys, prompts, or responses anywhere else.
 
 ## Logging
 

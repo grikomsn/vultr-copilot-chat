@@ -18,7 +18,10 @@
 - `src/models/`: live catalog parsing, bundled fallback, persisted per-credential snapshots, reasoning-effort options, and pricing.
 - `src/transport/`: fixed endpoints, request identity, and public-vs-authenticated headers.
 - `src/usage/`: subscription usage parsing, local usage tracking, and status-bar rendering.
+- `src/autocomplete/`: opt-in fill-in-the-middle inline suggestions.
+- `src/models/efforts.ts`: probe-verified corrections to the live reasoning-effort lists.
 - `scripts/refresh-models.mjs`: model-metadata resync automation (report/apply/check modes).
+- `scripts/probe-models.mjs`: explicit, billed capability probes; logs metadata only.
 - Tests are colocated as `src/**/*.test.ts` using `node:test`; `test/native/index.js` drives an end-to-end provider harness with injected VS Code fakes. `out/` and `*.vsix` are generated artifacts.
 
 ## Commands
@@ -37,9 +40,11 @@
 - Native entries carry only a VS Code-owned API key and a user-typed group name; the provider tracks no entry identifiers, and rotations re-scope catalogs and usage by key fingerprint.
 - The public `/v1/models` endpoint ignores API keys: never send one to it, and validate each key against the authenticated `/v1/usage` endpoint. Treat the live catalog as authoritative. Persist per-credential snapshots for unavailable refreshes, list nothing when the service refuses a key, and never merge stale entries into a successful response.
 - Requests must use the fixed endpoints from `src/transport/protocol.ts`; never redirect credentials through a workspace-configurable endpoint.
-- Per-model reasoning-effort lists are authoritative: never widen a live list with metadata, and never send an effort the model does not accept.
+- Per-model reasoning-effort lists are authoritative. The only exceptions are the live-probe corrections in `src/models/efforts.ts` (the catalog omits the universally accepted `none`, and `raon-1-mini` advertises a `minimal` the API rejects); never widen a list with models.dev or other third-party metadata, and never send an effort a probe has not verified.
 - Retry only pre-stream transient failures (429/502/503/504 and connection errors) and keep protocol-specific behavior covered by tests.
 - Never let a module-init initializer (for example a map built via `modelEntry(...)`) reference a `const` declared later in the same file: TypeScript's CommonJS emit can reorder top-level declarations, so a later-read leaf lookup map triggers a "Cannot access … before initialization" TDZ crash at module load even though `tsc` is clean. Keep leaf lookup constants above the maps that consume them.
+- models.dev metadata (`src/models/metadata.ts`) may only fill fields the live catalog omits (context/output limits, image input, descriptions); it is never a reasoning-effort or pricing source.
+- Inline completions are opt-in and must request reasoning-off (`none`); at higher efforts a thinking model can exhaust the small inline token budget and return empty ghost text. Hidden reasoning deltas must never reach ghost text.
 - When commands, settings, models, security behavior, or workflows change, keep `package.json`, tests, documentation, and Changesets synchronized.
 - Do not commit generated `out/`, source maps, VSIX files, logs, or unrelated dependency churn.
 

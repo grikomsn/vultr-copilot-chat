@@ -29,6 +29,8 @@ import {
   type ReasoningEffort,
 } from "./models/options";
 import { parseCatalogSnapshots } from "./models/cache";
+import { ModelsDevMetadata } from "./models/metadata";
+import { ephemeralSnapshotStore } from "./kit/remote-snapshot";
 import { modelFamily } from "./models/family";
 import { VULTR_ENDPOINTS, vultrHeaders, vultrPublicHeaders } from "./transport/protocol";
 import { buildRequest } from "./provider/request";
@@ -65,6 +67,7 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
   /** Credential refs whose key the service refused; they list no models. */
   private readonly rejectedKeys = new Set<string>();
   private readonly usageByCredential = new Map<string, VultrUsageSnapshot>();
+  private readonly metadata: ModelsDevMetadata;
   private stateMutation: Promise<void> = Promise.resolve();
 
   private get configuration(): vscode.WorkspaceConfiguration {
@@ -84,6 +87,8 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
   ) {
     // Only inference activity is persisted; account usage is refreshed live.
     for (const [ref, usage] of Object.entries(initialUsage)) this.usageByCredential.set(ref, usage);
+    // models.dev enrichment is cached in globalState; it never carries secrets.
+    this.metadata = new ModelsDevMetadata(state ?? ephemeralSnapshotStore(), fetcher);
     for (const [key, catalog] of Object.entries(parseCatalogSnapshots(state?.get<unknown>(CATALOG_STATE_KEY))))
       this.catalogs.set(key, catalog);
   }
@@ -258,6 +263,13 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
     if (!apiKey) {
       throw new Error("This entry's API key was replaced or removed. Reselect its model in Manage Language Models.");
     }
+    // Vultr rejects tool payloads on routes that do not support them with a raw
+    // HTTP 400; fail early with an actionable message instead.
+    if (options.tools?.length && model.capabilities?.toolCalling === false) {
+      throw new Error(
+        `The selected ${model.name} model does not support tool calling on Vultr Inference. Pick a tool-capable model or send the message without tools.`,
+      );
+    }
     const reasoningEffort = resolveReasoningEffort(
       model.effortSpec,
       options.modelConfiguration,
@@ -381,7 +393,8 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
     return live?.reasoningEfforts;
   }
 
-  private async fetchModels(signal?: AbortSignal): Promise<VultrModelMetadata[]> {
+  private async fetchModels(apiKey: string, signal?: AbortSignal): Promise<VultrModelMetadata[]> {
+    if (!apiKey) throw new Error("Vultr Inference API key is not configured");
     // The catalog is public: never send a key, so an invalid one does not
     // change discovery results for another entry.
     const response = await this.fetcher(VULTR_ENDPOINTS.models, {
@@ -390,7 +403,9 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
     });
     if (!response.ok) throw await httpError("Unable to list Vultr Inference models", response);
     const body: unknown = await response.json();
-    const models = modelCatalogFromApi(body);
+    // models.dev enrichment is best-effort; a failure never blocks discovery.
+    const enrichment = await this.metadata.getOrRefresh().catch(() => ({ fetchedAt: 0, models: {} }));
+    const models = modelCatalogFromApi(body, enrichment.models);
     if (this.debugLogging) this.output.appendLine(`[models] ${models.map(({ id }) => id).join(", ")}`);
     return models;
   }
@@ -433,7 +448,7 @@ export class VultrProvider implements vscode.LanguageModelChatProvider<VultrMode
       // Validate the key first: the public catalog alone cannot tell one key
       // from another, and every request with a refused key would fail.
       await this.validateKey(apiKey, controller.signal);
-      const models = await this.fetchModels(controller.signal);
+      const models = await this.fetchModels(apiKey, controller.signal);
       if (!token?.isCancellationRequested && this.credentials.has(credentialRef)) this.setCatalog(credentialRef, models);
       return models;
     } finally { cancellation?.dispose(); }

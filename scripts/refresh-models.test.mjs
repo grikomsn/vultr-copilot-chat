@@ -49,6 +49,13 @@ const source = [
   "};",
 ].join("\n");
 
+test("applies a verified-effort correction when regenerating entries", () => {
+  const live = [{ id: "alpha", contextLength: 10, maxOutputTokens: 5, imageInput: false, toolCalling: true, reasoningEfforts: ["minimal", "high"] }];
+  const verify = (id, efforts) => id === "alpha" ? ["none", ...(efforts ?? []).filter((e) => e !== "minimal")] : efforts;
+  const next = applyCatalog(source, ["alpha"], live, verify);
+  assert.match(next, /"alpha": \{ efforts: \["none", "high"\], defaultEffort: "high" \}/);
+});
+
 test("rewrites only the bundled ids and preserves the surrounding source", () => {
   const live = [
     { id: "alpha", contextLength: 1000, maxOutputTokens: 100, imageInput: true, toolCalling: true, reasoningEfforts: ["low", "high"], defaultReasoningEffort: "high", cost: { input: 0.15, output: 0.6 } },

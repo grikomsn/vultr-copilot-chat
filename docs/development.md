@@ -22,6 +22,24 @@ Press F5 for an Extension Development Host. Provision a Vultr Inference key thro
 
 The public catalog probe needs no key. A local `.env` may hold `VULTR_INFERENCE_API_KEY` for manual inference checks (it is git-ignored); the extension itself never loads `.env`.
 
+## Capability probes
+
+Run the explicit probe script with a local environment file. It sends tiny
+synthetic requests to every chat route to record accepted reasoning efforts and
+(when `--tools` is passed) tool-call behavior. It records only status codes,
+booleans, and counts — never keys, prompts, response text, or tool arguments —
+and this is a **billed** check.
+
+```bash
+npm run compile
+node --env-file=.env scripts/probe-models.mjs --tools --report-file /tmp/vultr-probes.json
+```
+
+Two catalog errors found this way (add `none`, drop `minimal` for `raon-1-mini`)
+are encoded in `src/models/efforts.ts` and applied by both discovery and
+`npm run refresh-models`. Re-run the probe and update that file's date before
+changing a table.
+
 ## Model resync
 
 `npm run refresh-models` compares the bundled fallback against the live public catalog and reports drift. `--apply`/`--ci` rewrite the `FALLBACK_REASONING_EFFORTS`, `FALLBACK_MODEL_METADATA`, and `OFFICIAL_MODEL_COSTS` regions and write a Changeset. `--check` exits non-zero on any drift. The weekly workflow uses `--ci` to open a metadata PR. Account-specific availability never enters the public snapshot.

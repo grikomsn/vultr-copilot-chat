@@ -23,10 +23,12 @@ Vultr Inference for Copilot Chat is community-maintained and independent: it is 
 - Multiple isolated entries, identified by their group names in Manage Language Models
 - Public `/v1/models` discovery with durable per-credential catalog snapshots
 - Streaming text, reasoning output, token usage, and parallel function-tool calls
-- Per-model reasoning efforts taken from the live `supported_efforts` list, never widened
+- Per-model reasoning efforts from the live `supported_efforts` list, plus two probe-verified catalog corrections (adds `none`, drops an unusable `minimal`)
 - Selectable context budgets, cancellation, and total/idle stream timeouts
 - Bounded retries for pre-stream transient failures only
 - Subscription usage from the authenticated `/v1/usage` endpoint, plus device-local spend estimates
+- models.dev enrichment for capability metadata the live catalog omits
+- Opt-in fill-in-the-middle inline suggestions with a measured-fast reasoning-off default
 
 ## Quick start
 
