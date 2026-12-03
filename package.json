@@ -2,7 +2,7 @@
   "name": "vultr-copilot-chat",
   "displayName": "Vultr Inference for GitHub Copilot Chat",
   "description": "Use Vultr Serverless Inference models in GitHub Copilot Chat with your API key. Independent extension, not affiliated with Vultr.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "grikomsn",
   "icon": "assets/icon.png",
   "license": "MIT",
