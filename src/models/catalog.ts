@@ -46,7 +46,7 @@ const FALLBACK_REASONING_EFFORTS: Readonly<Record<string, {
   "qwen3.8-27b": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
   "qwen3.8-flash-next": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
   "qwen3.8-flash-next:free": { efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
-  "raon-1-mini": { efforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  "raon-1-mini": { efforts: ["none", "low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "high" },
 };
 
 /** Display names exactly as the live catalog reports them (verified 2026-12-03). */
